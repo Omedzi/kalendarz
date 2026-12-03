@@ -14,6 +14,7 @@ Strona działa na GitHub Pages. Logowanie i wspólne dane obsługuje darmowy **F
 - ➕ Wpisy (zarobek albo strata, kwota, kategoria, opis), edycja, usuwanie z opcją „Cofnij”
 - 📊 Bilans miesiąca (z porównaniem do poprzedniego), zarobki, straty i łączne saldo
 - 📈 Wykres dziennego bilansu, statystyki, kategorie i ranking grupy
+- 📷 Zdjęcia kuponów: do 6 zdjęć na dzień, powiększanie i pobieranie. Zdjęcia są automatycznie zmniejszane w przeglądarce (ok. 100–300 KB) i zapisywane w Firestore, więc działa to na darmowym planie
 - ⚡ Zmiany widać u wszystkich na żywo, bez odświeżania strony
 - 🌙 Ciemny motyw, wersja na telefon, skróty klawiszowe (`←` `→` `T` `N`)
 
@@ -82,8 +83,13 @@ firebase-config.js  – TU wklejasz konfigurację swojego projektu Firebase
 firestore.rules     – reguły bezpieczeństwa do wklejenia w Firebase
 ```
 
+## Aktualizacja reguł
+
+Gdy w pliku `firestore.rules` pojawi się nowa wersja (np. po dodaniu zdjęć kuponów), wklej ją ponownie w **Firestore → Rules → Publish**. Wpisy i konta nie znikną, reguły decydują tylko o tym, kto co może.
+
 ## Koszty
 
 Darmowy plan Firebase (Spark) z dużym zapasem wystarcza dla małej grupy. Nie trzeba podawać karty.
+Baza na darmowym planie mieści 1 GB, czyli kilka tysięcy zdjęć kuponów.
 
 Licencja: MIT

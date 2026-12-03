@@ -8,9 +8,9 @@ import {
   signOut, sendPasswordResetEmail,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot,
+  getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { firebaseConfig } from './firebase-config.js?v=4';
+import { firebaseConfig } from './firebase-config.js?v=5';
 
 /* ---------- pomocnicze ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -85,6 +85,12 @@ let users = [];           // [{id, name, color, createdAt}]
 let entries = {};         // uid -> 'YYYY-MM-DD' -> [wpis]
 let viewedId = null;      // czyj kalendarz oglądamy
 let gotUsers = false, gotEntries = false;
+let photos = {};          // uid -> 'YYYY-MM-DD' -> [{id, ts}]  (same metadane, bez obrazka)
+let photosDenied = false;
+const photoCache = new Map();   // id -> dataURL
+const photoLoading = new Set();
+const MAX_PHOTO_CHARS = 900000; // limit Firestore to 1 MB na dokument
+const MAX_PHOTOS_PER_DAY = 6;
 let unsubs = [];
 let registering = null;   // imię podane przy rejestracji
 
@@ -183,7 +189,7 @@ $('#btnLogout').addEventListener('click', async () => {
 function stopSync() {
   unsubs.forEach((u) => u());
   unsubs = [];
-  users = []; entries = {};
+  users = []; entries = {}; photos = {}; photosDenied = false;
   gotUsers = gotEntries = false;
 }
 
@@ -222,6 +228,27 @@ function startSync() {
     gotEntries = true;
     onData();
   }, onSyncError));
+
+  // zdjęcia kuponów: osobno lekka lista (metadane), a same obrazki pobierane dopiero przy otwarciu dnia
+  unsubs.push(onSnapshot(collection(db, 'photos'), (snap) => {
+    const next = {};
+    snap.docs.forEach((d) => {
+      const x = d.data() || {};
+      if (typeof x.uid !== 'string' || !DATE_RE.test(x.date)) return;
+      ((next[x.uid] ||= {})[x.date] ||= []).push({ id: d.id, ts: Number(x.ts) || 0 });
+    });
+    for (const days of Object.values(next)) for (const list of Object.values(days)) list.sort((a, b) => a.ts - b.ts);
+    photos = next;
+    photosDenied = false;
+    if (gotUsers && gotEntries) { render(); if (dayModal.open) renderPhotos(); }
+  }, (err) => {
+    console.error(err);
+    if (err?.code === 'permission-denied') {
+      photosDenied = true;
+      toast('📷 Zdjęcia nie działają — wklej nowe reguły z firestore.rules w Firebase');
+      if (dayModal.open) renderPhotos();
+    }
+  }));
 }
 
 function onSyncError(err) {
@@ -394,7 +421,9 @@ function renderCalendar(ms) {
     if (x.count) cls.push('has', x.net > 0 ? 'pos' : x.net < 0 ? 'neg' : 'zero');
     const i = x.count ? (0.25 + 0.75 * Math.abs(x.net) / maxAbs).toFixed(2) : 0;
     const label = `${x.d} ${MONTHS_GEN[view.m]}${x.count ? `, bilans ${signed(x.net)}` : ', brak wpisów'}`;
-    const body = x.count ? `<span class="net">${short(x.net)}</span><span class="dots">${dots(x)}</span>` : '<span class="dash">—</span>';
+    const hasPhoto = (photos[viewedId]?.[x.k] || []).length;
+    const body = (hasPhoto ? `<span class="cam" title="Zdjęcia kuponów: ${hasPhoto}">📷${hasPhoto > 1 ? hasPhoto : ''}</span>` : '')
+      + (x.count ? `<span class="net">${short(x.net)}</span><span class="dots">${dots(x)}</span>` : '<span class="dash">—</span>');
     html += `<button class="${cls.join(' ')}" data-date="${x.k}" style="--i:${i};--n:${n++}" aria-label="${label}" title="${label}"><span class="num">${x.d}</span>${body}</button>`;
   }
   const trail = (7 - ((offset + ms.n) % 7)) % 7;
@@ -551,6 +580,7 @@ function openDay(k) {
 
 function renderDayModal() {
   if (!modalDate) return;
+  renderPhotos();
   const ro = !canEdit();
   form.classList.toggle('readonly', ro);
   const { y, m, d } = parseKey(modalDate);
@@ -648,6 +678,151 @@ dayModal.addEventListener('keydown', (e) => {
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); shiftDay(e.key === 'ArrowLeft' ? -1 : 1); }
 });
 
+/* ---------- zdjęcia kuponów ---------- */
+const photoModal = $('#photoModal');
+let lightboxId = null;
+
+function dayPhotos(pid = viewedId, k = modalDate) { return photos[pid]?.[k] || []; }
+
+function renderPhotos() {
+  if (!modalDate) return;
+  const list = dayPhotos();
+  const ro = !canEdit();
+  $('#dmPhotoCount').textContent = list.length ? `${list.length} / ${MAX_PHOTOS_PER_DAY}` : '';
+  $('#photoAdd').hidden = ro || photosDenied || list.length >= MAX_PHOTOS_PER_DAY;
+  const box = $('#dmPhotos');
+  if (photosDenied) { box.innerHTML = '<div class="none">Zdjęcia są wyłączone — w Firebase trzeba wkleić nowe reguły z pliku firestore.rules.</div>'; return; }
+  if (!list.length) { box.innerHTML = `<div class="none">${ro ? 'Brak zdjęć tego dnia.' : 'Brak zdjęć — dodaj zdjęcie kuponu przyciskiem poniżej.'}</div>`; return; }
+  box.innerHTML = list.map((p) => {
+    const src = photoCache.get(p.id);
+    return `<div class="ph ${src ? '' : 'loading'}" data-id="${esc(p.id)}">
+      <button type="button" class="ph-open" aria-label="Powiększ zdjęcie">${src ? `<img src="${src}" alt="Zdjęcie kuponu" />` : '<span class="spinner sm"></span>'}</button>
+      ${ro ? '' : '<button type="button" class="ph-del" aria-label="Usuń zdjęcie" title="Usuń zdjęcie">✕</button>'}
+    </div>`;
+  }).join('');
+  list.forEach((p) => loadPhoto(p.id));
+}
+
+async function loadPhoto(id) {
+  if (photoCache.has(id) || photoLoading.has(id)) return;
+  photoLoading.add(id);
+  try {
+    const snap = await getDoc(doc(db, 'photoData', id));
+    const data = snap.exists() ? snap.data()?.data : null;
+    if (typeof data === 'string' && data.startsWith('data:image/')) {
+      photoCache.set(id, data);
+      if (dayModal.open) renderPhotos();
+      if (photoModal.open && lightboxId === id) $('#lbImg').src = data;
+    }
+  } catch (err) { console.error(err); }
+  finally { photoLoading.delete(id); }
+}
+
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let max = 1600, q = 0.82;
+      for (let i = 0; i < 7; i++) {
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        const out = c.toDataURL('image/jpeg', q);
+        if (out.length <= MAX_PHOTO_CHARS) { resolve(out); return; }
+        max = Math.round(max * 0.8);
+        q = Math.max(0.5, q - 0.08);
+      }
+      reject(new Error('too-big'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('not-image')); };
+    img.src = url;
+  });
+}
+
+async function savePhoto(id, date, data, ts) {
+  await setDoc(doc(db, 'photoData', id), { uid: me.uid, data });
+  await setDoc(doc(db, 'photos', id), { uid: me.uid, date, ts });
+}
+
+$('#fPhoto').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length || !canEdit()) return;
+  const date = modalDate;
+  const free = MAX_PHOTOS_PER_DAY - dayPhotos(me.uid, date).length;
+  if (free <= 0) { toast(`Maksymalnie ${MAX_PHOTOS_PER_DAY} zdjęć na dzień`); return; }
+  if (files.length > free) toast(`Dodam tylko ${free} — limit to ${MAX_PHOTOS_PER_DAY} zdjęć na dzień`);
+  const btn = $('#photoAdd');
+  btn.classList.add('loading');
+  let ok = 0;
+  for (const f of files.slice(0, free)) {
+    try {
+      const data = await compressImage(f);
+      const id = uid();
+      photoCache.set(id, data);
+      await savePhoto(id, date, data, Date.now());
+      ok++;
+    } catch (err) {
+      if (err?.message === 'not-image') toast('❌ To nie jest zdjęcie');
+      else if (err?.message === 'too-big') toast('❌ Zdjęcie jest za duże');
+      else writeFailed(err);
+    }
+  }
+  btn.classList.remove('loading');
+  if (ok) toast(ok === 1 ? '📷 Dodano zdjęcie kuponu' : `📷 Dodano ${ok} zdjęcia`);
+});
+
+async function removePhoto(id) {
+  const meta = dayPhotos(me.uid).find((p) => p.id === id);
+  const data = photoCache.get(id);
+  const date = modalDate;
+  try {
+    await deleteDoc(doc(db, 'photos', id));
+    await deleteDoc(doc(db, 'photoData', id));
+  } catch (err) { writeFailed(err); return; }
+  if (photoModal.open) photoModal.close();
+  toast('🗑️ Usunięto zdjęcie', data ? {
+    action: 'Cofnij',
+    onAction: () => savePhoto(id, date, data, meta?.ts || Date.now()).catch(writeFailed),
+  } : {});
+}
+
+function openLightbox(id) {
+  lightboxId = id;
+  const src = photoCache.get(id);
+  const img = $('#lbImg');
+  img.removeAttribute('src');
+  if (src) img.src = src; else loadPhoto(id);
+  const p = viewed();
+  const { y, m, d } = parseKey(modalDate);
+  $('#lbCaption').innerHTML = `<b style="color:${p.color}">${esc(p.name)}</b> · ${d} ${MONTHS_GEN[m]} ${y}`;
+  $('#lbDelete').hidden = !canEdit();
+  $('#lbDownload').onclick = () => {
+    const data = photoCache.get(id);
+    if (!data) return;
+    const a = document.createElement('a');
+    a.href = data;
+    a.download = `kupon-${modalDate}.jpg`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  photoModal.showModal();
+}
+
+$('#dmPhotos').addEventListener('click', (e) => {
+  const ph = e.target.closest('.ph');
+  if (!ph) return;
+  if (e.target.closest('.ph-del')) { if (canEdit()) removePhoto(ph.dataset.id); return; }
+  if (e.target.closest('.ph-open')) openLightbox(ph.dataset.id);
+});
+$('#lbDelete').addEventListener('click', () => { if (canEdit() && lightboxId) removePhoto(lightboxId); });
+
 /* ---------- profil ---------- */
 const profileModal = $('#profileModal');
 let profileColor = PALETTE[0];
@@ -707,6 +882,9 @@ function toast(msg, opts = {}) {
     el.appendChild(b);
   }
   const box = $('#toasts');
+  // powiadomienie musi być nad otwartym oknem, żeby dało się kliknąć „Cofnij”
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  if (box.parentElement !== host) host.appendChild(box);
   box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
   const t = setTimeout(dismiss, opts.action ? 5000 : 2600);
@@ -735,6 +913,11 @@ $('#stats').addEventListener('click', (e) => {
 });
 
 $$('dialog.modal').forEach((dlg) => {
+  dlg.addEventListener('close', () => {
+    const box = $('#toasts');
+    const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+    if (box.parentElement !== host) host.appendChild(box);
+  });
   dlg.addEventListener('click', (e) => {
     if (dlg === profileModal && profileForced) return;
     if (e.target.closest('[data-close]') || e.target === dlg) dlg.close();

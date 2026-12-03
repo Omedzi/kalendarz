@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body data-screen="loading">
   <div class="orbs" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -260,7 +260,30 @@
 
       <div class="entries-head"><span>Wpisy tego dnia</span><span id="dmCount"></span></div>
       <ul class="entries" id="dmEntries"></ul>
+
+      <div class="entries-head"><span>📷 Zdjęcia kuponów</span><span id="dmPhotoCount"></span></div>
+      <div class="photos" id="dmPhotos"></div>
+      <label class="btn soft photo-add" id="photoAdd">
+        <input type="file" id="fPhoto" accept="image/*" multiple hidden />
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Dodaj zdjęcie kuponu
+      </label>
     </form>
+  </dialog>
+
+  <!-- ============ MODAL: ZDJĘCIE ============ -->
+  <dialog class="modal lightbox" id="photoModal" aria-label="Zdjęcie kuponu">
+    <div class="lb-inner">
+      <div class="lb-bar">
+        <span id="lbCaption"></span>
+        <div class="lb-actions">
+          <button type="button" class="btn ghost" id="lbDownload">⬇️ Pobierz</button>
+          <button type="button" class="btn danger-soft" id="lbDelete">Usuń</button>
+          <button type="button" class="icon-btn close" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+      <img id="lbImg" alt="Zdjęcie kuponu" />
+    </div>
   </dialog>
 
   <!-- ============ MODAL: PROFIL ============ -->
@@ -286,6 +309,6 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>
