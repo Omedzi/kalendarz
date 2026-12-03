@@ -1,163 +1,213 @@
 <!DOCTYPE html>
-<html lang="pl" data-theme="light">
+<html lang="pl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Prywatny Kalendarz Finansowy</title>
-  <meta name="description" content="Dziennik zarobków i strat dla małej grupy. Działa lokalnie w przeglądarce — dane zostają na Twoim urządzeniu." />
-  <meta name="theme-color" content="#f4f5fb" />
+  <meta name="description" content="Wspólny dziennik zarobków i strat dla małej grupy. Każdy edytuje tylko swój kalendarz, a bilanse innych widzi w podglądzie." />
+  <meta name="theme-color" content="#090b14" />
+  <meta name="color-scheme" content="dark" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%236366f1'/%3E%3Cstop offset='1' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='800' font-size='26' text-anchor='middle' fill='white'%3Ezł%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
-  <script>
-    // Ustaw motyw zanim strona się narysuje (bez mrugnięcia)
-    (function () {
-      try {
-        var p = localStorage.getItem('pkf:theme') || 'light';
-        var t = p === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : p;
-        document.documentElement.setAttribute('data-theme', t);
-      } catch (e) {}
-    })();
-  </script>
 </head>
-<body>
+<body data-screen="loading">
   <div class="orbs" aria-hidden="true"><span></span><span></span><span></span></div>
 
-  <!-- ============ NAGŁÓWEK ============ -->
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="logo">zł</div>
-        <div>
-          <h1>Prywatny Kalendarz Finansowy</h1>
-          <p>Dziennik zarobków i strat dla małej grupy <span class="pill-local"><i></i>tryb lokalny</span></p>
-        </div>
+  <!-- ============ EKRAN: ŁADOWANIE ============ -->
+  <section class="screen center" id="loadingScreen">
+    <div class="loader">
+      <div class="logo big">zł</div>
+      <div class="spinner"></div>
+      <p class="muted" id="loadingText">Łączenie…</p>
+    </div>
+  </section>
+
+  <!-- ============ EKRAN: BRAK KONFIGURACJI ============ -->
+  <section class="screen center" id="setupScreen">
+    <div class="auth-card">
+      <div class="logo big">zł</div>
+      <h2>Brakuje konfiguracji Firebase</h2>
+      <p class="muted">Aplikacja potrzebuje darmowego projektu Firebase, który obsługuje logowanie i przechowuje wspólne dane.</p>
+      <ol class="steps">
+        <li>Utwórz projekt na <b>console.firebase.google.com</b>.</li>
+        <li>Włącz <b>Authentication → E-mail/hasło</b>.</li>
+        <li>Utwórz bazę <b>Firestore</b> i wklej reguły z pliku <code>firestore.rules</code>.</li>
+        <li>Skopiuj konfigurację aplikacji web do pliku <code>firebase-config.js</code>.</li>
+      </ol>
+      <p class="muted small-text">Instrukcja krok po kroku jest w pliku README.md.</p>
+    </div>
+  </section>
+
+  <!-- ============ EKRAN: LOGOWANIE ============ -->
+  <section class="screen center" id="authScreen">
+    <div class="auth-card">
+      <div class="logo big">zł</div>
+      <h2>Prywatny Kalendarz Finansowy</h2>
+      <p class="muted">Wspólny dziennik zarobków i strat dla Twojej grupy</p>
+
+      <div class="tabs" id="authTabs" data-mode="login">
+        <button type="button" data-mode="login" class="active">Logowanie</button>
+        <button type="button" data-mode="register">Rejestracja</button>
       </div>
-      <div class="top-actions">
-        <button class="btn ghost" id="btnData" title="Eksport / import danych">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H6a2 2 0 0 0-2 2v3a2 2 0 0 1-2 2 2 2 0 0 1 2 2v3a2 2 0 0 0 2 2h2M16 4h2a2 2 0 0 1 2 2v3a2 2 0 0 0 2 2 2 2 0 0 0-2 2v3a2 2 0 0 1-2 2h-2"/></svg>
-          <span>Kod danych / JSON</span>
-        </button>
-        <button class="btn ghost" id="btnTheme" title="Zmień motyw">
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="ico-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-          <svg viewBox="0 0 24 24" aria-hidden="true" class="ico-moon"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-          <span id="themeLabel">Motyw: Jasny</span>
-        </button>
+
+      <form id="authForm" data-mode="login" novalidate>
+        <label class="field reg-only">
+          <span>Imię lub ksywka</span>
+          <input id="aName" type="text" maxlength="32" autocomplete="nickname" placeholder="np. Marek" />
+        </label>
+        <label class="field">
+          <span>E-mail</span>
+          <input id="aEmail" type="email" autocomplete="email" placeholder="ty@przyklad.pl" />
+        </label>
+        <label class="field">
+          <span>Hasło</span>
+          <input id="aPass" type="password" autocomplete="current-password" placeholder="min. 6 znaków" />
+        </label>
+        <p class="auth-err" id="authErr" hidden></p>
+        <button type="submit" class="btn primary big full" id="authSubmit">Zaloguj się</button>
+        <button type="button" class="link-btn login-only" id="btnForgot">Nie pamiętasz hasła?</button>
+      </form>
+
+      <div class="auth-note">
+        <span>🔒</span>
+        <p>Każdy edytuje tylko swój kalendarz. Kalendarze i bilanse pozostałych osób widać w trybie podglądu.</p>
       </div>
     </div>
-  </header>
+  </section>
 
-  <main class="wrap">
-    <!-- ============ OSOBY ============ -->
-    <section class="card people">
-      <div class="people-left">
-        <span class="label">Osoba z grupy</span>
-        <div class="chips" id="peopleChips" role="tablist" aria-label="Osoby"></div>
-      </div>
-      <div class="people-actions">
-        <button class="btn soft" id="btnRename">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-          Zmień imię
-        </button>
-        <button class="btn primary" id="btnAddPerson">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          Dodaj osobę
-        </button>
-        <button class="btn danger-soft" id="btnRemovePerson">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
-          Usuń osobę
-        </button>
-      </div>
-    </section>
-
-    <div class="viewing" id="viewing"></div>
-
-    <!-- ============ KPI ============ -->
-    <section class="kpis">
-      <article class="kpi hero">
-        <div class="kpi-top"><span class="kpi-label">Bilans netto (miesiąc)</span><span class="kpi-ico">⚖️</span></div>
-        <div class="kpi-value" id="kNet">0,00 zł</div>
-        <div class="kpi-sub" id="kNetSub">—</div>
-      </article>
-      <article class="kpi">
-        <div class="kpi-top"><span class="kpi-label">Zarobki (miesiąc)</span><span class="kpi-ico pos">↗</span></div>
-        <div class="kpi-value pos" id="kInc">0,00 zł</div>
-        <div class="kpi-sub" id="kIncSub">0 wpisów</div>
-      </article>
-      <article class="kpi">
-        <div class="kpi-top"><span class="kpi-label">Straty (miesiąc)</span><span class="kpi-ico neg">↘</span></div>
-        <div class="kpi-value neg" id="kLoss">0,00 zł</div>
-        <div class="kpi-sub" id="kLossSub">0 wpisów</div>
-      </article>
-      <article class="kpi">
-        <div class="kpi-top"><span class="kpi-label">Łączne saldo osoby</span><span class="kpi-ico">🏦</span></div>
-        <div class="kpi-value" id="kTotal">0,00 zł</div>
-        <div class="kpi-sub" id="kTotalSub">0 dni z wpisami</div>
-      </article>
-    </section>
-
-    <!-- ============ KALENDARZ + PANEL ============ -->
-    <section class="grid">
-      <div class="card calendar">
-        <div class="cal-head">
-          <div class="cal-nav">
-            <button class="icon-btn" id="prevMonth" aria-label="Poprzedni miesiąc" title="Poprzedni miesiąc (←)">
-              <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
-            </button>
-            <h2 id="monthTitle">—</h2>
-            <button class="icon-btn" id="nextMonth" aria-label="Następny miesiąc" title="Następny miesiąc (→)">
-              <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
-            </button>
-          </div>
-          <div class="cal-actions">
-            <button class="btn soft" id="btnToday" title="Skocz do dzisiaj (T)">Dziś</button>
-            <button class="btn primary" id="btnAddToday" title="Nowy wpis na dziś (N)">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              Wpis dziś
-            </button>
+  <!-- ============ EKRAN: APLIKACJA ============ -->
+  <div class="screen" id="appScreen">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="logo">zł</div>
+          <div>
+            <h1>Prywatny Kalendarz Finansowy</h1>
+            <p>Dziennik zarobków i strat dla małej grupy <span class="pill-live"><i></i>na żywo</span></p>
           </div>
         </div>
-        <div class="weekdays">
-          <span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span class="we">Sob</span><span class="we">Nd</span>
-        </div>
-        <div class="days" id="days"></div>
-        <div class="cal-legend">
-          <span><i class="lg pos"></i>dzień na plusie</span>
-          <span><i class="lg neg"></i>dzień na minusie</span>
-          <span class="muted">Im mocniejszy kolor, tym większa kwota · kliknij dzień, aby dodać wpis</span>
+        <div class="top-actions">
+          <button class="user-pill" id="btnProfile" title="Mój profil">
+            <span class="avatar" id="meAvatar">?</span>
+            <span class="user-meta"><b id="meName">—</b><small id="meEmail">—</small></span>
+          </button>
+          <button class="btn ghost" id="btnLogout" title="Wyloguj">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+            <span>Wyloguj</span>
+          </button>
         </div>
       </div>
+    </header>
 
-      <aside class="side">
-        <div class="card chart-card">
-          <div class="card-head">
-            <div>
-              <h3>Dzienny bilans w miesiącu</h3>
-              <p class="muted">Zielone słupki = zysk dnia, czerwone = strata dnia</p>
+    <main class="wrap">
+      <!-- osoby -->
+      <section class="card people">
+        <div class="people-left">
+          <span class="label">Grupa</span>
+          <div class="chips" id="peopleChips" role="tablist" aria-label="Osoby w grupie"></div>
+        </div>
+        <div class="people-actions">
+          <button class="btn primary" id="btnMine" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            Mój kalendarz
+          </button>
+          <button class="btn soft" id="btnEditProfile">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+            Zmień imię / kolor
+          </button>
+        </div>
+      </section>
+
+      <div class="viewing" id="viewing"></div>
+
+      <!-- KPI -->
+      <section class="kpis">
+        <article class="kpi hero">
+          <div class="kpi-top"><span class="kpi-label">Bilans netto (miesiąc)</span><span class="kpi-ico">⚖️</span></div>
+          <div class="kpi-value" id="kNet">0,00 zł</div>
+          <div class="kpi-sub" id="kNetSub">—</div>
+        </article>
+        <article class="kpi">
+          <div class="kpi-top"><span class="kpi-label">Zarobki (miesiąc)</span><span class="kpi-ico pos">↗</span></div>
+          <div class="kpi-value pos" id="kInc">0,00 zł</div>
+          <div class="kpi-sub" id="kIncSub">0 wpisów</div>
+        </article>
+        <article class="kpi">
+          <div class="kpi-top"><span class="kpi-label">Straty (miesiąc)</span><span class="kpi-ico neg">↘</span></div>
+          <div class="kpi-value neg" id="kLoss">0,00 zł</div>
+          <div class="kpi-sub" id="kLossSub">0 wpisów</div>
+        </article>
+        <article class="kpi">
+          <div class="kpi-top"><span class="kpi-label">Łączne saldo osoby</span><span class="kpi-ico">🏦</span></div>
+          <div class="kpi-value" id="kTotal">0,00 zł</div>
+          <div class="kpi-sub" id="kTotalSub">0 dni z wpisami</div>
+        </article>
+      </section>
+
+      <!-- kalendarz + panel -->
+      <section class="grid">
+        <div class="card calendar">
+          <div class="cal-head">
+            <div class="cal-nav">
+              <button class="icon-btn" id="prevMonth" aria-label="Poprzedni miesiąc" title="Poprzedni miesiąc (←)">
+                <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <h2 id="monthTitle">—</h2>
+              <button class="icon-btn" id="nextMonth" aria-label="Następny miesiąc" title="Następny miesiąc (→)">
+                <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+            <div class="cal-actions">
+              <button class="btn soft" id="btnToday" title="Skocz do dzisiaj (T)">Dziś</button>
+              <button class="btn primary" id="btnAddToday" title="Nowy wpis na dziś (N)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Wpis dziś
+              </button>
             </div>
           </div>
-          <div class="chart" id="chart"><div class="chart-tip" id="chartTip" hidden></div></div>
-        </div>
-
-        <div class="card stats-card">
-          <div class="card-head">
-            <div>
-              <h3>Statystyki osoby w miesiącu</h3>
-              <p class="muted" id="statsFor">Dla: —</p>
-            </div>
+          <div class="weekdays">
+            <span>Pon</span><span>Wt</span><span>Śr</span><span>Czw</span><span>Pt</span><span class="we">Sob</span><span class="we">Nd</span>
           </div>
-          <div id="stats"></div>
+          <div class="days" id="days"></div>
+          <div class="cal-legend">
+            <span><i class="lg pos"></i>dzień na plusie</span>
+            <span><i class="lg neg"></i>dzień na minusie</span>
+            <span class="muted" id="legendHint">Im mocniejszy kolor, tym większa kwota</span>
+          </div>
         </div>
-      </aside>
-    </section>
 
-    <footer class="foot">
-      <span>Dane zapisują się tylko w tej przeglądarce (localStorage). Zrób kopię przez „Kod danych / JSON”.</span>
-      <span class="kbd-hints"><kbd>←</kbd><kbd>→</kbd> miesiące · <kbd>T</kbd> dziś · <kbd>N</kbd> nowy wpis</span>
-    </footer>
-  </main>
+        <aside class="side">
+          <div class="card chart-card">
+            <div class="card-head">
+              <div>
+                <h3>Dzienny bilans w miesiącu</h3>
+                <p class="muted">Zielone słupki = zysk dnia, czerwone = strata dnia</p>
+              </div>
+            </div>
+            <div class="chart" id="chart"><div class="chart-tip" id="chartTip" hidden></div></div>
+          </div>
+
+          <div class="card stats-card">
+            <div class="card-head">
+              <div>
+                <h3>Statystyki osoby w miesiącu</h3>
+                <p class="muted" id="statsFor">Dla: —</p>
+              </div>
+            </div>
+            <div id="stats"></div>
+          </div>
+        </aside>
+      </section>
+
+      <footer class="foot">
+        <span>🔒 Dane są w chmurze (Firebase). Zmieniać możesz tylko swoje wpisy.</span>
+        <span class="kbd-hints"><kbd>←</kbd><kbd>→</kbd> miesiące · <kbd>T</kbd> dziś · <kbd>N</kbd> nowy wpis</span>
+      </footer>
+    </main>
+  </div>
 
   <!-- ============ MODAL: DZIEŃ ============ -->
   <dialog class="modal" id="dayModal" aria-labelledby="dmTitle">
@@ -176,19 +226,21 @@
 
       <div class="day-summary" id="dmSummary"></div>
 
-      <div class="seg" role="radiogroup" aria-label="Rodzaj wpisu">
+      <div class="readonly-note">👁 Tryb podglądu — to nie jest Twój kalendarz, więc nie możesz go zmieniać.</div>
+
+      <div class="seg edit-only" role="radiogroup" aria-label="Rodzaj wpisu">
         <button type="button" data-type="income" class="active" role="radio" aria-checked="true">↗ Zarobek</button>
         <button type="button" data-type="loss" role="radio" aria-checked="false">↘ Strata</button>
       </div>
 
-      <label class="field">
+      <label class="field edit-only">
         <span>Kwota</span>
         <div class="amount-wrap">
           <input id="fAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0,00" />
           <em>zł</em>
         </div>
       </label>
-      <div class="quick" id="quickAmounts">
+      <div class="quick edit-only" id="quickAmounts">
         <button type="button" data-add="10">+10</button>
         <button type="button" data-add="50">+50</button>
         <button type="button" data-add="100">+100</button>
@@ -196,17 +248,17 @@
         <button type="button" data-add="0" class="clear">Wyczyść</button>
       </div>
 
-      <div class="field">
+      <div class="field edit-only">
         <span>Kategoria</span>
         <div class="cats" id="fCats" role="radiogroup" aria-label="Kategoria"></div>
       </div>
 
-      <label class="field">
+      <label class="field edit-only">
         <span>Opis <small>(opcjonalnie)</small></span>
         <input id="fNote" type="text" maxlength="80" placeholder="np. wypłata, tankowanie, obiad…" />
       </label>
 
-      <div class="form-actions">
+      <div class="form-actions edit-only">
         <button type="button" class="btn soft" id="fCancelEdit" hidden>Anuluj edycję</button>
         <button type="submit" class="btn primary big" id="fSubmit">Dodaj wpis</button>
       </div>
@@ -216,12 +268,12 @@
     </form>
   </dialog>
 
-  <!-- ============ MODAL: OSOBA ============ -->
-  <dialog class="modal small" id="personModal" aria-labelledby="pmTitle">
-    <form class="modal-inner" id="personForm" novalidate>
+  <!-- ============ MODAL: PROFIL ============ -->
+  <dialog class="modal small" id="profileModal" aria-labelledby="pmTitle">
+    <form class="modal-inner" id="profileForm" novalidate>
       <header class="modal-head">
-        <div><p class="eyebrow">Grupa</p><h3 id="pmTitle">Dodaj osobę</h3></div>
-        <button type="button" class="icon-btn close" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <div><p class="eyebrow">Twój profil</p><h3 id="pmTitle">Jak mają Cię widzieć inni?</h3></div>
+        <button type="button" class="icon-btn close" data-close id="pmClose" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </header>
       <label class="field">
         <span>Imię lub ksywka</span>
@@ -232,49 +284,13 @@
         <div class="swatches" id="pColors"></div>
       </div>
       <div class="form-actions">
-        <button type="button" class="btn soft" data-close>Anuluj</button>
         <button type="submit" class="btn primary big" id="pSubmit">Zapisz</button>
       </div>
     </form>
   </dialog>
 
-  <!-- ============ MODAL: POTWIERDZENIE ============ -->
-  <dialog class="modal small" id="confirmModal" aria-labelledby="cmTitle">
-    <div class="modal-inner">
-      <div class="confirm-ico" id="cmIco">⚠️</div>
-      <h3 id="cmTitle">Na pewno?</h3>
-      <p class="muted" id="cmText"></p>
-      <div class="form-actions">
-        <button type="button" class="btn soft" id="cmCancel">Anuluj</button>
-        <button type="button" class="btn danger big" id="cmOk">Usuń</button>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- ============ MODAL: DANE / JSON ============ -->
-  <dialog class="modal" id="dataModal" aria-labelledby="dtTitle">
-    <div class="modal-inner">
-      <header class="modal-head">
-        <div><p class="eyebrow">Kopia zapasowa i przenoszenie</p><h3 id="dtTitle">Kod danych / JSON</h3></div>
-        <button type="button" class="icon-btn close" data-close aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-      </header>
-      <p class="muted small-text">Skopiuj kod, żeby przenieść dane na inny komputer lub telefon. Aby wczytać dane, wklej kod w pole poniżej i kliknij „Importuj z pola” (obecne dane zostaną zastąpione).</p>
-      <textarea id="dtText" spellcheck="false" rows="12"></textarea>
-      <div class="data-actions">
-        <button type="button" class="btn soft" id="dtCopy">📋 Kopiuj</button>
-        <button type="button" class="btn soft" id="dtDownload">⬇️ Pobierz .json</button>
-        <label class="btn soft file-btn">📂 Wczytaj plik<input type="file" id="dtFile" accept="application/json,.json" /></label>
-        <button type="button" class="btn primary" id="dtImport">Importuj z pola</button>
-      </div>
-      <div class="danger-zone">
-        <div><b>Strefa ryzyka</b><span class="muted">Usuwa wszystkie osoby i wpisy z tej przeglądarki.</span></div>
-        <button type="button" class="btn danger-soft" id="dtReset">Wyczyść wszystko</button>
-      </div>
-    </div>
-  </dialog>
-
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

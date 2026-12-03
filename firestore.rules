@@ -1,0 +1,59 @@
+rules_version = '2';
+
+// Reguły bezpieczeństwa Firestore dla Prywatnego Kalendarza Finansowego.
+// Wklej całość w: Firebase Console → Firestore Database → Reguły → Opublikuj.
+//
+//  • Czytać (podgląd kalendarzy i bilansów) może każdy zalogowany członek grupy.
+//  • Tworzyć, zmieniać i usuwać wpisy może TYLKO ich właściciel.
+//  • Profil (imię, kolor) może zmienić tylko jego właściciel.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Kto należy do grupy.
+    // Domyślnie: każdy zalogowany użytkownik.
+    // Żeby wpuścić tylko konkretne osoby, zamień linię `return` na listę e-maili, np.:
+    //   return request.auth != null
+    //       && request.auth.token.email in ['ja@gmail.com', 'kolega@gmail.com'];
+    function isMember() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isMember() && request.auth.uid == uid;
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['name', 'color', 'createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 32
+        && d.color is string && d.color.matches('^#[0-9a-fA-F]{6}$')
+        && d.createdAt is int;
+    }
+
+    function validEntry(d) {
+      return d.keys().hasOnly(['uid', 'date', 'type', 'amount', 'cat', 'note', 'ts'])
+        && d.uid is string
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.type in ['income', 'loss']
+        && d.amount is int && d.amount > 0 && d.amount <= 100000000000
+        && d.cat is string && d.cat.size() <= 20
+        && d.note is string && d.note.size() <= 120
+        && d.ts is int;
+    }
+
+    match /users/{userId} {
+      allow read: if isMember();
+      allow create, update: if isOwner(userId) && validProfile(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /entries/{entryId} {
+      allow read: if isMember();
+      allow create: if isOwner(request.resource.data.uid) && validEntry(request.resource.data);
+      allow update: if isOwner(resource.data.uid)
+                    && request.resource.data.uid == resource.data.uid
+                    && validEntry(request.resource.data);
+      allow delete: if isOwner(resource.data.uid);
+    }
+  }
+}
