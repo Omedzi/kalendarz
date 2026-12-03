@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body data-screen="loading">
   <div class="orbs" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -248,11 +248,6 @@
         <button type="button" data-add="0" class="clear">Wyczyść</button>
       </div>
 
-      <div class="field edit-only">
-        <span>Kategoria</span>
-        <div class="cats" id="fCats" role="radiogroup" aria-label="Kategoria"></div>
-      </div>
-
       <label class="field edit-only">
         <span>Opis <small>(opcjonalnie)</small></span>
         <input id="fNote" type="text" maxlength="80" placeholder="np. wypłata, tankowanie, obiad…" />
@@ -291,6 +286,6 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>

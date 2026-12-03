@@ -10,7 +10,7 @@ import {
 import {
   getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot,
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig } from './firebase-config.js?v=4';
 
 /* ---------- pomocnicze ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,12 +26,9 @@ const initials = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map((w)
 const PALETTE = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#ef4444', '#84cc16', '#0ea5e9', '#f97316'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// [id, emoji, nazwa]
-const CATS = {
-  income: [['praca', '💼', 'Praca'], ['zlecenie', '🛠️', 'Zlecenie'], ['premia', '🎯', 'Premia'], ['zaklady', '🎲', 'Zakłady'], ['sprzedaz', '🏷️', 'Sprzedaż'], ['prezent', '🎁', 'Prezent'], ['inne', '✨', 'Inne']],
-  loss: [['zakupy', '🛒', 'Zakupy'], ['jedzenie', '🍽️', 'Jedzenie'], ['paliwo', '⛽', 'Paliwo'], ['rachunki', '🧾', 'Rachunki'], ['zaklady', '🎲', 'Zakłady'], ['rozrywka', '🎬', 'Rozrywka'], ['inne', '✨', 'Inne']],
-};
-const catInfo = (type, id) => CATS[type].find((c) => c[0] === id) || CATS[type][CATS[type].length - 1];
+const typeName = (t) => (t === 'income' ? 'Zarobek' : 'Strata');
+const typeIcon = (t) => (t === 'income' ? '↗' : '↘');
+const entryTitle = (e) => e.note || typeName(e.type);
 
 const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
 const MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
@@ -503,17 +500,14 @@ function renderStats(ms) {
     h += stat('Średnio na dzień', signed(avg), 'dzień z wpisami', tone(avg));
     h += stat('Najlepszy dzień', signed(ms.best.net), shortDate(ms.best.k), tone(ms.best.net), ms.best.k);
     h += stat('Najgorszy dzień', signed(ms.worst.net), shortDate(ms.worst.k), tone(ms.worst.net), ms.worst.k);
-    h += ms.maxInc ? stat('Największy zarobek', money(ms.maxInc.amount), `${shortDate(ms.maxInc.k)} · ${esc(ms.maxInc.note || catInfo('income', ms.maxInc.cat)[2])}`, 'pos-t', ms.maxInc.k) : stat('Największy zarobek', '—');
-    h += ms.maxLoss ? stat('Największa strata', money(ms.maxLoss.amount), `${shortDate(ms.maxLoss.k)} · ${esc(ms.maxLoss.note || catInfo('loss', ms.maxLoss.cat)[2])}`, 'neg-t', ms.maxLoss.k) : stat('Największa strata', '—');
+    h += ms.maxInc ? stat('Największy zarobek', money(ms.maxInc.amount), `${shortDate(ms.maxInc.k)} · ${esc(entryTitle(ms.maxInc))}`, 'pos-t', ms.maxInc.k) : stat('Największy zarobek', '—');
+    h += ms.maxLoss ? stat('Największa strata', money(ms.maxLoss.amount), `${shortDate(ms.maxLoss.k)} · ${esc(entryTitle(ms.maxLoss))}`, 'neg-t', ms.maxLoss.k) : stat('Największa strata', '—');
     h += '</div>';
 
-    h += catBlock('Skąd przyszło', 'income', ms.cats.income, ms.inc);
-    h += catBlock('Na co poszło', 'loss', ms.cats.loss, ms.loss);
 
     const recent = [...ms.all].sort((a, b) => b.ts - a.ts).slice(0, 5);
     h += `<div class="sub-h">Ostatnio dodane</div><ul class="recent">` + recent.map((e) => {
-      const c = catInfo(e.type, e.cat);
-      return `<li><button data-open="${e.k}"><span class="ri ${e.type}">${c[1]}</span><span class="rt"><b>${esc(e.note || c[2])}</b><small>${shortDate(e.k)} · ${c[2]}</small></span><span class="ra ${e.type === 'income' ? 'pos-t' : 'neg-t'}">${e.type === 'income' ? '+' : '−'}${money(e.amount)}</span></button></li>`;
+      return `<li><button data-open="${e.k}"><span class="ri ${e.type}">${typeIcon(e.type)}</span><span class="rt"><b>${esc(entryTitle(e))}</b><small>${shortDate(e.k)} · ${typeName(e.type)}</small></span><span class="ra ${e.type === 'income' ? 'pos-t' : 'neg-t'}">${e.type === 'income' ? '+' : '−'}${money(e.amount)}</span></button></li>`;
     }).join('') + '</ul>';
   }
 
@@ -526,35 +520,17 @@ function renderStats(ms) {
   $('#stats').innerHTML = h;
 }
 
-function catBlock(title, type, cats, total) {
-  const rows = Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  if (!rows.length) return '';
-  const color = type === 'income' ? 'var(--pos)' : 'var(--neg)';
-  return `<div class="sub-h">${title}</div><div class="cat-rows">` + rows.map(([id, sum]) => {
-    const c = catInfo(type, id);
-    const pct = Math.round((sum / total) * 100);
-    return `<div class="cat-row"><span class="em">${c[1]}</span><div class="meta"><div><span>${c[2]}</span><span class="muted">${pct}%</span></div><div class="track"><i style="width:${pct}%;background:${color}"></i></div></div><b>${money(sum)}</b></div>`;
-  }).join('') + '</div>';
-}
-
 /* ---------- modal dnia ---------- */
 const dayModal = $('#dayModal');
 const form = $('#entryForm');
 let modalDate = null;
 let entryType = 'income';
-let entryCat = 'praca';
 let editingId = null;
 
-function setType(t, keepCat = false) {
+function setType(t) {
   entryType = t;
   form.dataset.type = t;
   $$('.seg button', form).forEach((b) => { const on = b.dataset.type === t; b.classList.toggle('active', on); b.setAttribute('aria-checked', on); });
-  if (!keepCat || !CATS[t].some((c) => c[0] === entryCat)) entryCat = CATS[t][0][0];
-  renderCats();
-}
-function renderCats() {
-  $('#fCats').innerHTML = CATS[entryType].map((c) =>
-    `<button type="button" role="radio" aria-checked="${c[0] === entryCat}" class="${c[0] === entryCat ? 'active' : ''}" data-cat="${c[0]}">${c[1]} ${c[2]}</button>`).join('');
 }
 function resetForm() {
   editingId = null;
@@ -567,7 +543,7 @@ function resetForm() {
 function openDay(k) {
   modalDate = k;
   resetForm();
-  setType(entryType, true);
+  setType(entryType);
   renderDayModal();
   if (!dayModal.open) dayModal.showModal();
   if (canEdit()) setTimeout(() => $('#fAmount').focus(), 60);
@@ -591,14 +567,13 @@ function renderDayModal() {
   $('#dmCount').textContent = t.count ? `${t.count} ${plural(t.count, 'wpis', 'wpisy', 'wpisów')}` : '';
   $('#dmEntries').innerHTML = list.length
     ? list.map((e) => {
-      const c = catInfo(e.type, e.cat);
       const actions = ro ? '' : `<span class="eb">
           <button type="button" class="edit" aria-label="Edytuj wpis" title="Edytuj"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
           <button type="button" class="del" aria-label="Usuń wpis" title="Usuń"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
         </span>`;
       return `<li class="entry ${e.type} ${e.id === editingId ? 'editing' : ''}" data-id="${esc(e.id)}">
-        <span class="ei">${c[1]}</span>
-        <span class="et"><b>${c[2]}</b><small>${e.note ? esc(e.note) : e.type === 'income' ? 'Zarobek' : 'Strata'}</small></span>
+        <span class="ei">${typeIcon(e.type)}</span>
+        <span class="et"><b>${esc(entryTitle(e))}</b>${e.note ? `<small>${typeName(e.type)}</small>` : ''}</span>
         <span class="ea">${e.type === 'income' ? '+' : '−'}${money(e.amount)}</span>${actions}</li>`;
     }).join('')
     : `<li class="none">${ro ? 'Brak wpisów tego dnia.' : 'Brak wpisów tego dnia — dodaj pierwszy powyżej.'}</li>`;
@@ -627,7 +602,7 @@ form.addEventListener('submit', (e) => {
   const note = $('#fNote').value.trim().slice(0, 80);
   const list = daysOf(me.uid)[modalDate] || [];
   const old = editingId ? list.find((x) => x.id === editingId) : null;
-  const entry = { id: old ? old.id : uid(), date: modalDate, type: entryType, amount: g, cat: entryCat, note, ts: old ? old.ts : Date.now() };
+  const entry = { id: old ? old.id : uid(), date: modalDate, type: entryType, amount: g, cat: old ? old.cat : 'inne', note, ts: old ? old.ts : Date.now() };
   writeEntry(entry).catch(writeFailed);
   toast(old ? '✏️ Zapisano zmiany' : `${entryType === 'income' ? '✅ Dodano zarobek' : '🔻 Dodano stratę'} ${money(g)}`);
   resetForm();
@@ -643,8 +618,7 @@ $('#dmEntries').addEventListener('click', (e) => {
   if (!it) return;
   if (e.target.closest('.edit')) {
     editingId = it.id;
-    entryCat = it.cat;
-    setType(it.type, true);
+    setType(it.type);
     $('#fAmount').value = amountToInput(it.amount);
     $('#fNote').value = it.note;
     $('#fSubmit').textContent = 'Zapisz zmiany';
@@ -659,10 +633,6 @@ $('#dmEntries').addEventListener('click', (e) => {
 });
 
 $$('.seg button', form).forEach((b) => b.addEventListener('click', () => { setType(b.dataset.type); $('#fAmount').focus(); }));
-$('#fCats').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-cat]');
-  if (b) { entryCat = b.dataset.cat; renderCats(); }
-});
 $('#quickAmounts').addEventListener('click', (e) => {
   const b = e.target.closest('[data-add]');
   if (!b) return;

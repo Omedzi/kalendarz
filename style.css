@@ -541,3 +541,8 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px;
   .user-meta { display: none; }
   .auth-card { padding: 28px 20px 20px; }
 }
+
+/* strzałki zamiast kategorii */
+.entry .ei, .recent .ri { font-weight: 800; font-size: 18px; }
+.entry.income .ei, .recent .ri.income { color: var(--pos-ink); }
+.entry.loss .ei, .recent .ri.loss { color: var(--neg-ink); }
